@@ -9,13 +9,12 @@ import json
 import subprocess
 import time
 import os
-import re
 from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse
 
 app = FastAPI(title="WSL2 Health Monitor")
 
@@ -254,102 +253,6 @@ def collect_uptime() -> str:
     return raw if raw else "unknown"
 
 
-# ---------------------------------------------------------------------------
-# Starchart integration (safe — no API keys, no memory content, only metrics)
-# ---------------------------------------------------------------------------
-def collect_starchart_metrics() -> dict:
-    """
-    Collect operational metrics from claude-starchart components.
-    Only exposes process counts, RAM usage, and health status.
-    NO sensitive data: no API keys, no memory content, no research data.
-    """
-    result = {
-        "active": False,
-        "daemon": {"running": False, "pid": None, "mem_mb": 0},
-        "mcp_servers": {"engram_count": 0, "beacon_count": 0, "total_count": 0, "total_mem_mb": 0},
-        "engram_health": None,
-        "total_mem_mb": 0,
-    }
-
-    # Check if engram daemon is running
-    daemon_info = run_wsl_command(
-        "ps aux | grep '[p]ython.*claude_engram\\.daemon' | head -1"
-    )
-    if daemon_info:
-        parts = daemon_info.split()
-        if len(parts) >= 6:
-            result["daemon"]["running"] = True
-            result["daemon"]["pid"] = parts[1]
-            # RSS in KB (column 5 in ps aux is VSZ, column 6 is RSS... use rss)
-            rss_raw = run_wsl_command(
-                f"ps -o rss= -p {parts[1]} 2>/dev/null"
-            )
-            if rss_raw and rss_raw.strip().isdigit():
-                result["daemon"]["mem_mb"] = round(int(rss_raw.strip()) / 1024, 1)
-
-    # Count MCP servers
-    engram_mcp = run_wsl_command(
-        "ps aux | grep '[p]ython.*claude_engram\\.mcp_server' | wc -l"
-    )
-    beacon_mcp = run_wsl_command(
-        "ps aux | grep '[p]ython.*claude_beacon\\.mcp_server' | wc -l"
-    )
-
-    engram_count = int(engram_mcp.strip()) if engram_mcp and engram_mcp.strip().isdigit() else 0
-    beacon_count = int(beacon_mcp.strip()) if beacon_mcp and beacon_mcp.strip().isdigit() else 0
-    total_mcp = engram_count + beacon_count
-
-    result["mcp_servers"]["engram_count"] = engram_count
-    result["mcp_servers"]["beacon_count"] = beacon_count
-    result["mcp_servers"]["total_count"] = total_mcp
-
-    # Total MCP server memory
-    if total_mcp > 0:
-        mcp_mem_raw = run_wsl_command(
-            "ps aux | grep -E '[p]ython.*(claude_engram\\.mcp_server|claude_beacon\\.mcp_server)' "
-            "| awk '{sum += $6} END {print sum}'"
-        )
-        if mcp_mem_raw and mcp_mem_raw.strip().isdigit():
-            result["mcp_servers"]["total_mem_mb"] = round(int(mcp_mem_raw.strip()) / 1024, 1)
-
-    # Query engram daemon via python3 + Unix socket (more reliable than nc)
-    if result["daemon"]["running"]:
-        health_raw = run_wsl_command(
-            'python3 -c "'
-            "import socket,json,sys;"
-            "s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);"
-            "s.settimeout(2);"
-            "s.connect('/run/user/1000/claude-engram.sock');"
-            "s.sendall(json.dumps({'action':'health_check'}).encode()+b'\\n');"
-            "d=b'';"
-            "exec('while True:\\n try:\\n  c=s.recv(4096)\\n  if not c:break\\n  d+=c\\n except:break');"
-            "s.close();"
-            "print(d.decode())"
-            '"'
-        )
-        if health_raw:
-            try:
-                health = json.loads(health_raw)
-                h = health.get("health", {})
-                # Only expose safe operational metrics
-                result["engram_health"] = {
-                    "memory_count": h.get("memory_count", 0),
-                    "db_size_mb": round(h.get("db_size_bytes", 0) / 1048576, 2),
-                    "embedding_model_loaded": h.get("embedding_model_loaded", False),
-                    "cache_size": h.get("cache_size", 0),
-                    "checkpoint_sessions": h.get("checkpoint_sessions", 0),
-                }
-            except (json.JSONDecodeError, KeyError):
-                pass
-
-    # Total memory for all starchart processes
-    total_mem = result["daemon"]["mem_mb"] + result["mcp_servers"]["total_mem_mb"]
-    result["total_mem_mb"] = round(total_mem, 1)
-    result["active"] = result["daemon"]["running"] or total_mcp > 0
-
-    return result
-
-
 def calculate_risk_level(cpu: dict, mem: dict, swap: dict, load: dict, cores: int) -> dict:
     """
     Calculate a risk score 0-100 for WSL2 freezing/crashing.
@@ -447,7 +350,6 @@ def collect_all_metrics() -> dict:
     net = collect_network_rate()
     procs = collect_top_processes()
     uptime = collect_uptime()
-    starchart = collect_starchart_metrics()
 
     risk = calculate_risk_level(
         cpu, mem,
@@ -486,7 +388,6 @@ def collect_all_metrics() -> dict:
         "processes": procs,
         "uptime": uptime,
         "risk": risk,
-        "starchart": starchart,
         "history": {k: v[-60:] for k, v in history.items()},  # send last 60 points
     }
 
@@ -512,75 +413,6 @@ async def get_wslconfig():
     if config_path.exists():
         return {"exists": True, "content": config_path.read_text(encoding="utf-8")}
     return {"exists": False, "content": ""}
-
-
-# ---------------------------------------------------------------------------
-# Stargazer Reports (serve pre-generated HTML reports from WSL)
-# ---------------------------------------------------------------------------
-# Access WSL filesystem from Windows via UNC path
-STARGAZER_SITE = Path(r"\\wsl.localhost\Ubuntu\home\zorac\.local\share\stargazer\site")
-
-
-@app.get("/api/reports")
-async def list_reports():
-    """List available stargazer reports grouped by category."""
-    reports = {"overnight": [], "voyager": [], "preview": []}
-
-    if not STARGAZER_SITE.exists():
-        return reports
-
-    # Overnight / dated reports
-    for d in sorted(STARGAZER_SITE.iterdir(), reverse=True):
-        if d.is_dir() and d.name.isdigit() and len(d.name) == 8:
-            items = []
-            for f in sorted(d.glob("*.html")):
-                if f.name == "index.html":
-                    continue
-                name = f.stem.replace("-", " ").replace("_", " ").title()
-                items.append({"name": name, "file": f.name})
-            if items:
-                date_str = f"{d.name[:4]}-{d.name[4:6]}-{d.name[6:]}"
-                reports["overnight"].append({"date": date_str, "folder": d.name, "items": items})
-
-    # Voyager research reports
-    voyager_dir = STARGAZER_SITE / "voyager"
-    if voyager_dir.exists():
-        for f in sorted(voyager_dir.glob("*.html")):
-            if f.name == "index.html":
-                continue
-            name = f.stem.replace("-", " ").replace("_", " ")
-            # Clean up long suffixes like "research 20260205 132403"
-            name = re.sub(r"\s*(research|output)\s*\d{8}\s*\d{6}$", "", name).strip().title()
-            reports["voyager"].append({"name": name, "file": f.name})
-
-    # Preview / single docs
-    preview_dir = STARGAZER_SITE / "preview"
-    if preview_dir.exists():
-        for f in sorted(preview_dir.glob("*.html")):
-            name = f.stem.replace("-", " ").replace("_", " ").title()
-            reports["preview"].append({"name": name, "file": f.name})
-
-    return reports
-
-
-@app.get("/reports/{category}/{filename}")
-async def serve_report(category: str, filename: str):
-    """Serve a stargazer HTML report."""
-    # Validate category to prevent path traversal
-    allowed = {"voyager", "preview"}
-    if category in allowed:
-        file_path = STARGAZER_SITE / category / filename
-    elif category.isdigit() and len(category) == 8:
-        file_path = STARGAZER_SITE / category / filename
-    else:
-        return JSONResponse({"error": "Invalid category"}, status_code=404)
-
-    if not file_path.exists() or not file_path.is_file():
-        return JSONResponse({"error": "Report not found"}, status_code=404)
-
-    # Serve the HTML report
-    content = file_path.read_text(encoding="utf-8")
-    return HTMLResponse(content)
 
 
 @app.websocket("/ws")
