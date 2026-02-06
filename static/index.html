@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WSL2 Health Monitor</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐧</text></svg>">
+    <style>
+        /* ============================================================
+           WSL2 Health Monitor — Dark Glassmorphism Theme (2026)
+           ============================================================ */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+
+        :root {
+            --bg-primary: #050510;
+            --bg-gradient-1: #08071a;
+            --bg-gradient-2: #1a1640;
+            --bg-gradient-3: #121225;
+            --glass-bg: rgba(0, 0, 0, 0.35);
+            --glass-border: rgba(255, 255, 255, 0.07);
+            --glass-shadow: rgba(0, 0, 0, 0.5);
+            --text-primary: #f0f0f8;
+            --text-secondary: #b0b0cc;
+            --text-muted: #7878a0;
+            --accent-green: #00e88f;
+            --accent-green-glow: rgba(0, 232, 143, 0.3);
+            --accent-blue: #4da6ff;
+            --accent-blue-glow: rgba(77, 166, 255, 0.3);
+            --accent-yellow: #ffd04d;
+            --accent-yellow-glow: rgba(255, 208, 77, 0.3);
+            --accent-red: #ff4d6a;
+            --accent-red-glow: rgba(255, 77, 106, 0.3);
+            --accent-purple: #a855f7;
+            --accent-purple-glow: rgba(168, 85, 247, 0.3);
+            --accent-cyan: #22d3ee;
+            --radius: 16px;
+            --radius-sm: 10px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Animated gradient background */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background:
+                radial-gradient(ellipse at 20% 20%, rgba(168, 85, 247, 0.06) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 80%, rgba(77, 166, 255, 0.05) 0%, transparent 50%),
+                radial-gradient(ellipse at 50% 50%, rgba(0, 232, 143, 0.03) 0%, transparent 60%),
+                linear-gradient(135deg, var(--bg-gradient-1), var(--bg-gradient-2), var(--bg-gradient-3));
+            z-index: -1;
+            animation: bgShift 20s ease-in-out infinite;
+        }
+
+        @keyframes bgShift {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.85; }
+        }
+
+        /* Glass card base */
+        .glass {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: var(--radius);
+            box-shadow: 0 8px 32px var(--glass-shadow);
+        }
+
+        /* ============ HEADER ============ */
+        .header {
+            padding: 20px 30px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--glass-border);
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .logo {
+            font-size: 32px;
+            line-height: 1;
+        }
+
+        .header-title {
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: -0.3px;
+        }
+
+        .header-subtitle {
+            font-size: 12px;
+            color: var(--text-secondary);
+            font-weight: 400;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .connection-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-red);
+            transition: background 0.3s;
+        }
+
+        .status-dot.connected {
+            background: var(--accent-green);
+            box-shadow: 0 0 8px var(--accent-green-glow);
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 4px var(--accent-green-glow); }
+            50% { box-shadow: 0 0 12px var(--accent-green-glow); }
+        }
+
+        .uptime-badge {
+            font-size: 11px;
+            color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* ============ RISK BANNER ============ */
+        .risk-banner {
+            margin: 20px 30px 0;
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            transition: all 0.5s ease;
+        }
+
+        .risk-banner.HEALTHY {
+            border-color: rgba(0, 232, 143, 0.2);
+            background: rgba(0, 232, 143, 0.06);
+        }
+        .risk-banner.CAUTION {
+            border-color: rgba(255, 208, 77, 0.2);
+            background: rgba(255, 208, 77, 0.06);
+        }
+        .risk-banner.WARNING {
+            border-color: rgba(255, 165, 0, 0.25);
+            background: rgba(255, 165, 0, 0.08);
+        }
+        .risk-banner.CRITICAL {
+            border-color: rgba(255, 77, 106, 0.3);
+            background: rgba(255, 77, 106, 0.1);
+            animation: criticalPulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes criticalPulse {
+            0%, 100% { box-shadow: 0 0 10px rgba(255, 77, 106, 0.1); }
+            50% { box-shadow: 0 0 25px rgba(255, 77, 106, 0.25); }
+        }
+
+        .risk-score-circle {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            font-weight: 800;
+            flex-shrink: 0;
+            position: relative;
+        }
+
+        .risk-score-circle::before {
+            content: '';
+            position: absolute;
+            inset: -3px;
+            border-radius: 50%;
+            border: 2px solid;
+            border-color: inherit;
+            opacity: 0.3;
+        }
+
+        .risk-info {
+            flex: 1;
+        }
+
+        .risk-level {
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+        .risk-reasons {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-top: 2px;
+        }
+
+        /* ============ MAIN GRID ============ */
+        .dashboard {
+            padding: 20px 30px;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: auto auto auto;
+            gap: 16px;
+        }
+
+        /* ============ METRIC CARDS ============ */
+        .metric-card {
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .metric-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+        }
+
+        .metric-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .metric-label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .metric-icon {
+            font-size: 18px;
+            opacity: 0.7;
+        }
+
+        .metric-value {
+            font-size: 36px;
+            font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+            letter-spacing: -1px;
+            line-height: 1;
+        }
+
+        .metric-detail {
+            font-size: 11px;
+            color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Progress bar */
+        .progress-bar {
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.06);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 0.8s ease, background 0.5s ease;
+        }
+
+        /* Color coding */
+        .color-green { color: var(--accent-green); }
+        .color-blue { color: var(--accent-blue); }
+        .color-yellow { color: var(--accent-yellow); }
+        .color-red { color: var(--accent-red); }
+        .color-purple { color: var(--accent-purple); }
+        .color-cyan { color: var(--accent-cyan); }
+
+        .fill-green { background: linear-gradient(90deg, var(--accent-green), #00cc7a); box-shadow: 0 0 8px var(--accent-green-glow); }
+        .fill-blue { background: linear-gradient(90deg, var(--accent-blue), #3388ee); box-shadow: 0 0 8px var(--accent-blue-glow); }
+        .fill-yellow { background: linear-gradient(90deg, var(--accent-yellow), #ffaa00); box-shadow: 0 0 8px var(--accent-yellow-glow); }
+        .fill-red { background: linear-gradient(90deg, var(--accent-red), #ee2244); box-shadow: 0 0 8px var(--accent-red-glow); }
+        .fill-purple { background: linear-gradient(90deg, var(--accent-purple), #8833dd); box-shadow: 0 0 8px var(--accent-purple-glow); }
+
+        /* ============ CHART AREA ============ */
+        .chart-card {
+            grid-column: span 2;
+            padding: 20px;
+            min-height: 240px;
+        }
+
+        .chart-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .chart-wrapper {
+            position: relative;
+            width: 100%;
+            height: 170px;
+        }
+
+        /* ============ PROCESSES TABLE ============ */
+        .processes-card {
+            grid-column: span 4;
+            padding: 20px;
+        }
+
+        .processes-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .processes-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        .processes-table th {
+            text-align: left;
+            color: #9898b8;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--glass-border);
+            font-size: 10px;
+        }
+
+        .processes-table td {
+            padding: 8px 12px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+            color: #c0c0d8;
+        }
+
+        .processes-table tr:hover td {
+            background: rgba(255, 255, 255, 0.02);
+            color: var(--text-primary);
+        }
+
+        .cpu-hot {
+            color: var(--accent-red) !important;
+            font-weight: 600;
+        }
+
+        .cpu-warm {
+            color: var(--accent-yellow) !important;
+        }
+
+        /* ============ WSL OFFLINE STATE ============ */
+        .offline-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 10, 26, 0.92);
+            backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s;
+        }
+
+        .offline-overlay.visible {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .offline-content {
+            text-align: center;
+        }
+
+        .offline-icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+            opacity: 0.5;
+        }
+
+        .offline-title {
+            font-size: 24px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .offline-msg {
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+
+        /* ============ RESPONSIVE ============ */
+        @media (max-width: 1200px) {
+            .dashboard {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .chart-card { grid-column: span 2; }
+            .processes-card { grid-column: span 2; }
+        }
+
+        @media (max-width: 700px) {
+            .dashboard {
+                grid-template-columns: 1fr;
+                padding: 12px;
+            }
+            .chart-card { grid-column: span 1; }
+            .processes-card { grid-column: span 1; }
+            .header { padding: 14px 16px; }
+            .risk-banner { margin: 12px 12px 0; }
+        }
+
+        /* Smooth number transitions */
+        .metric-value {
+            transition: color 0.5s ease;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+    </style>
+</head>
+<body>
+
+<!-- Offline overlay -->
+<div class="offline-overlay" id="offlineOverlay">
+    <div class="offline-content">
+        <div class="offline-icon">🐧💤</div>
+        <div class="offline-title">WSL2 Offline</div>
+        <div class="offline-msg">Nenhuma distribuicao WSL em execucao.<br>Inicie o WSL e o monitor reconectara automaticamente.</div>
+    </div>
+</div>
+
+<!-- Header -->
+<header class="header glass">
+    <div class="header-left">
+        <div class="logo">🐧</div>
+        <div>
+            <div class="header-title">WSL2 Health Monitor</div>
+            <div class="header-subtitle">Real-time system diagnostics</div>
+        </div>
+    </div>
+    <div class="header-right">
+        <div class="uptime-badge" id="uptimeLabel">--</div>
+        <div class="connection-status">
+            <div class="status-dot" id="statusDot"></div>
+            <span id="statusText">Connecting...</span>
+        </div>
+    </div>
+</header>
+
+<!-- Risk Banner -->
+<div class="risk-banner glass HEALTHY" id="riskBanner">
+    <div class="risk-score-circle color-green" id="riskCircle" style="border-color: var(--accent-green);">
+        <span id="riskScore">0</span>
+    </div>
+    <div class="risk-info">
+        <div class="risk-level" id="riskLevel">CHECKING...</div>
+        <div class="risk-reasons" id="riskReasons">Initializing health check...</div>
+    </div>
+</div>
+
+<!-- Dashboard Grid -->
+<div class="dashboard">
+
+    <!-- CPU Card -->
+    <div class="metric-card glass">
+        <div class="metric-header">
+            <span class="metric-label">CPU Usage</span>
+            <span class="metric-icon">⚡</span>
+        </div>
+        <div class="metric-value color-blue" id="cpuValue">--%</div>
+        <div class="progress-bar">
+            <div class="progress-fill fill-blue" id="cpuBar" style="width: 0%"></div>
+        </div>
+        <div class="metric-detail" id="cpuDetail">-- cores</div>
+    </div>
+
+    <!-- RAM Card -->
+    <div class="metric-card glass">
+        <div class="metric-header">
+            <span class="metric-label">RAM Usage</span>
+            <span class="metric-icon">🧠</span>
+        </div>
+        <div class="metric-value color-purple" id="ramValue">--%</div>
+        <div class="progress-bar">
+            <div class="progress-fill fill-purple" id="ramBar" style="width: 0%"></div>
+        </div>
+        <div class="metric-detail" id="ramDetail">-- / -- GB</div>
+    </div>
+
+    <!-- Swap Card -->
+    <div class="metric-card glass">
+        <div class="metric-header">
+            <span class="metric-label">Swap Usage</span>
+            <span class="metric-icon">💾</span>
+        </div>
+        <div class="metric-value color-yellow" id="swapValue">--%</div>
+        <div class="progress-bar">
+            <div class="progress-fill fill-yellow" id="swapBar" style="width: 0%"></div>
+        </div>
+        <div class="metric-detail" id="swapDetail">-- / -- GB</div>
+    </div>
+
+    <!-- Disk Card -->
+    <div class="metric-card glass">
+        <div class="metric-header">
+            <span class="metric-label">Disk Usage</span>
+            <span class="metric-icon">📁</span>
+        </div>
+        <div class="metric-value color-cyan" id="diskValue">--%</div>
+        <div class="progress-bar">
+            <div class="progress-fill fill-blue" id="diskBar" style="width: 0%"></div>
+        </div>
+        <div class="metric-detail" id="diskDetail">-- / -- GB</div>
+    </div>
+
+    <!-- CPU + RAM Chart -->
+    <div class="chart-card glass">
+        <div class="chart-title">📊 CPU & RAM History</div>
+        <div class="chart-wrapper"><canvas id="cpuRamChart"></canvas></div>
+    </div>
+
+    <!-- Network Chart -->
+    <div class="chart-card glass">
+        <div class="chart-title">🌐 Network I/O</div>
+        <div class="chart-wrapper"><canvas id="networkChart"></canvas></div>
+    </div>
+
+    <!-- Load Average + Swap Chart -->
+    <div class="chart-card glass">
+        <div class="chart-title">📈 Load Average</div>
+        <div class="chart-wrapper"><canvas id="loadChart"></canvas></div>
+    </div>
+
+    <!-- Network Stats Card -->
+    <div class="chart-card glass" style="display: flex; flex-direction: column; justify-content: center;">
+        <div class="chart-title">📡 Network Rates</div>
+        <div style="display: flex; gap: 24px; align-items: center; justify-content: center; flex: 1;">
+            <div style="text-align: center;">
+                <div style="font-size: 11px; color: #9898b8; margin-bottom: 4px;">⬇ DOWNLOAD</div>
+                <div class="metric-value color-green" id="netRxValue" style="font-size: 28px;">--</div>
+                <div class="metric-detail">KB/s</div>
+            </div>
+            <div style="width: 1px; height: 60px; background: var(--glass-border);"></div>
+            <div style="text-align: center;">
+                <div style="font-size: 11px; color: #9898b8; margin-bottom: 4px;">⬆ UPLOAD</div>
+                <div class="metric-value color-blue" id="netTxValue" style="font-size: 28px;">--</div>
+                <div class="metric-detail">KB/s</div>
+            </div>
+        </div>
+        <div style="text-align: center; margin-top: 8px;">
+            <div style="font-size: 11px; color: #9898b8;">LOAD AVG</div>
+            <div class="metric-detail" id="loadValues" style="font-size: 14px; color: var(--text-secondary); margin-top: 4px;">-- / -- / --</div>
+        </div>
+    </div>
+
+    <!-- Processes Table -->
+    <div class="processes-card glass">
+        <div class="processes-title">🔥 Top Processes (by CPU)</div>
+        <table class="processes-table">
+            <thead>
+                <tr>
+                    <th>User</th>
+                    <th>PID</th>
+                    <th>CPU %</th>
+                    <th>MEM %</th>
+                    <th>Command</th>
+                </tr>
+            </thead>
+            <tbody id="processesBody">
+                <tr><td colspan="5" style="text-align: center; color: var(--text-muted);">Waiting for data...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+</div>
+
+<!-- Chart.js from CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
+<script>
+// ============================================================
+// WSL2 Health Monitor — Frontend Logic
+// ============================================================
+
+const $ = (sel) => document.querySelector(sel);
+
+// --- Helpers ---
+function formatKB(kb) {
+    if (kb >= 1048576) return (kb / 1048576).toFixed(1) + ' GB';
+    if (kb >= 1024) return (kb / 1024).toFixed(0) + ' MB';
+    return kb + ' KB';
+}
+
+function formatBytes(bytes) {
+    if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(2) + ' GB/s';
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB/s';
+    if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' KB/s';
+    return bytes + ' B/s';
+}
+
+function formatBytesShort(bytes) {
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(1);
+    if (bytes >= 1024) return (bytes / 1024).toFixed(1);
+    return (bytes / 1024).toFixed(2);
+}
+
+function getColorForPercent(pct) {
+    if (pct >= 90) return 'red';
+    if (pct >= 70) return 'yellow';
+    return 'green';
+}
+
+function getRiskColor(level) {
+    switch(level) {
+        case 'CRITICAL': return { css: 'var(--accent-red)', class: 'color-red' };
+        case 'WARNING': return { css: 'orange', class: 'color-yellow' };
+        case 'CAUTION': return { css: 'var(--accent-yellow)', class: 'color-yellow' };
+        default: return { css: 'var(--accent-green)', class: 'color-green' };
+    }
+}
+
+// --- Chart Setup ---
+function makeChartOptions(yMin, yMax, tickCb) {
+    return {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 400 },
+        plugins: {
+            legend: {
+                display: true,
+                position: 'top',
+                labels: {
+                    color: '#b0b0cc',
+                    font: { size: 10, family: 'Inter' },
+                    boxWidth: 12,
+                    padding: 12,
+                }
+            },
+            tooltip: {
+                backgroundColor: 'rgba(5, 5, 16, 0.95)',
+                titleColor: '#f0f0f8',
+                bodyColor: '#b0b0cc',
+                borderColor: 'rgba(255,255,255,0.1)',
+                borderWidth: 1,
+                cornerRadius: 8,
+                padding: 10,
+                titleFont: { family: 'JetBrains Mono', size: 11 },
+                bodyFont: { family: 'JetBrains Mono', size: 11 },
+            }
+        },
+        scales: {
+            x: { display: false },
+            y: {
+                min: yMin,
+                max: yMax,
+                grid: { color: 'rgba(255,255,255,0.06)', drawBorder: false },
+                ticks: {
+                    color: '#7878a0',
+                    font: { size: 10, family: 'JetBrains Mono' },
+                    callback: tickCb || undefined,
+                },
+                border: { display: false },
+            }
+        },
+        elements: {
+            point: { radius: 0, hoverRadius: 4 },
+            line: { tension: 0.4, borderWidth: 2.5 },
+        }
+    };
+}
+
+// CPU & RAM Chart
+const cpuRamChart = new Chart($('#cpuRamChart').getContext('2d'), {
+    type: 'line',
+    data: {
+        labels: [],
+        datasets: [
+            { label: 'CPU %',  data: [], borderColor: '#4da6ff', backgroundColor: 'rgba(77, 166, 255, 0.1)',  fill: true },
+            { label: 'RAM %',  data: [], borderColor: '#a855f7', backgroundColor: 'rgba(168, 85, 247, 0.1)',  fill: true },
+            { label: 'Swap %', data: [], borderColor: '#ffd04d', backgroundColor: 'rgba(255, 208, 77, 0.05)', fill: true, borderDash: [5, 3] }
+        ]
+    },
+    options: makeChartOptions(0, 100, v => v + '%')
+});
+
+// Network Chart
+const networkChart = new Chart($('#networkChart').getContext('2d'), {
+    type: 'line',
+    data: {
+        labels: [],
+        datasets: [
+            { label: '⬇ RX (KB/s)', data: [], borderColor: '#00e88f', backgroundColor: 'rgba(0, 232, 143, 0.1)',  fill: true },
+            { label: '⬆ TX (KB/s)', data: [], borderColor: '#4da6ff', backgroundColor: 'rgba(77, 166, 255, 0.08)', fill: true }
+        ]
+    },
+    options: makeChartOptions(0, undefined, null)
+});
+
+// Load Chart
+const loadChart = new Chart($('#loadChart').getContext('2d'), {
+    type: 'line',
+    data: {
+        labels: [],
+        datasets: [
+            { label: 'Load 1m',  data: [], borderColor: '#ff4d6a', backgroundColor: 'rgba(255, 77, 106, 0.1)',  fill: true },
+            { label: 'Load 5m',  data: [], borderColor: '#ffd04d', backgroundColor: 'rgba(255, 208, 77, 0.05)', fill: true },
+            { label: 'Load 15m', data: [], borderColor: '#22d3ee', backgroundColor: 'rgba(34, 211, 238, 0.05)', fill: true, borderDash: [4, 3] }
+        ]
+    },
+    options: makeChartOptions(0, undefined, null)
+});
+
+// --- WebSocket ---
+let ws = null;
+let reconnectTimer = null;
+
+function connect() {
+    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${protocol}//${location.host}/ws`);
+
+    ws.onopen = () => {
+        $('#statusDot').classList.add('connected');
+        $('#statusText').textContent = 'Connected';
+        if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+        }
+    };
+
+    ws.onclose = () => {
+        $('#statusDot').classList.remove('connected');
+        $('#statusText').textContent = 'Reconnecting...';
+        reconnectTimer = setTimeout(connect, 3000);
+    };
+
+    ws.onerror = () => {
+        ws.close();
+    };
+
+    ws.onmessage = (event) => {
+        try {
+            const data = JSON.parse(event.data);
+            updateDashboard(data);
+        } catch (e) {
+            console.error('Parse error:', e);
+        }
+    };
+}
+
+// --- Update Dashboard ---
+function updateDashboard(data) {
+    // Offline state
+    if (!data.wsl_running) {
+        $('#offlineOverlay').classList.add('visible');
+        return;
+    }
+    $('#offlineOverlay').classList.remove('visible');
+
+    // CPU
+    const cpuPct = data.cpu?.percent ?? 0;
+    const cpuColor = getColorForPercent(cpuPct);
+    $('#cpuValue').textContent = cpuPct.toFixed(1) + '%';
+    $('#cpuValue').className = `metric-value color-${cpuColor}`;
+    $('#cpuBar').style.width = cpuPct + '%';
+    $('#cpuBar').className = `progress-fill fill-${cpuColor}`;
+    $('#cpuDetail').textContent = `${data.cpu?.cores ?? '?'} cores`;
+
+    // RAM
+    const ramPct = data.memory?.ram_percent ?? 0;
+    const ramColor = getColorForPercent(ramPct);
+    $('#ramValue').textContent = ramPct.toFixed(1) + '%';
+    $('#ramValue').className = `metric-value color-${ramColor}`;
+    $('#ramBar').style.width = ramPct + '%';
+    $('#ramBar').className = `progress-fill fill-${ramColor}`;
+    $('#ramDetail').textContent = `${formatKB(data.memory?.ram_used ?? 0)} / ${formatKB(data.memory?.ram_total ?? 0)}`;
+
+    // Swap
+    const swapPct = data.memory?.swap_percent ?? 0;
+    const swapColor = getColorForPercent(swapPct);
+    $('#swapValue').textContent = swapPct.toFixed(1) + '%';
+    $('#swapValue').className = `metric-value color-${swapColor}`;
+    $('#swapBar').style.width = swapPct + '%';
+    $('#swapBar').className = `progress-fill fill-${swapColor}`;
+    $('#swapDetail').textContent = `${formatKB(data.memory?.swap_used ?? 0)} / ${formatKB(data.memory?.swap_total ?? 0)}`;
+
+    // Disk
+    const diskPct = data.disk?.percent ?? 0;
+    const diskColor = getColorForPercent(diskPct);
+    $('#diskValue').textContent = diskPct.toFixed(1) + '%';
+    $('#diskValue').className = `metric-value color-${diskColor === 'green' ? 'cyan' : diskColor}`;
+    $('#diskBar').style.width = diskPct + '%';
+    $('#diskBar').className = `progress-fill fill-${diskColor === 'green' ? 'blue' : diskColor}`;
+    $('#diskDetail').textContent = `${formatKB(data.disk?.used ?? 0)} / ${formatKB(data.disk?.total ?? 0)}`;
+
+    // Network rates
+    const rxRate = data.network?.rx_rate ?? 0;
+    const txRate = data.network?.tx_rate ?? 0;
+    $('#netRxValue').textContent = formatBytesShort(rxRate);
+    $('#netTxValue').textContent = formatBytesShort(txRate);
+
+    // Load averages
+    const l1 = data.load?.load_1?.toFixed(2) ?? '--';
+    const l5 = data.load?.load_5?.toFixed(2) ?? '--';
+    const l15 = data.load?.load_15?.toFixed(2) ?? '--';
+    $('#loadValues').textContent = `${l1} / ${l5} / ${l15}`;
+
+    // Uptime
+    $('#uptimeLabel').textContent = data.uptime ?? '--';
+
+    // Risk banner
+    const risk = data.risk ?? { score: 0, level: 'HEALTHY', reasons: ['OK'] };
+    const riskCol = getRiskColor(risk.level);
+    const banner = $('#riskBanner');
+    banner.className = `risk-banner glass ${risk.level}`;
+    const circle = $('#riskCircle');
+    circle.className = `risk-score-circle ${riskCol.class}`;
+    circle.style.borderColor = riskCol.css;
+    circle.innerHTML = `<span>${risk.score}</span>`;
+    $('#riskLevel').textContent = risk.level;
+    $('#riskLevel').style.color = riskCol.css;
+    $('#riskReasons').textContent = risk.reasons.join(' • ');
+
+    // Charts — use history data
+    const hist = data.history;
+    if (hist && hist.timestamps && hist.timestamps.length > 0) {
+        const labels = hist.timestamps.map((_, i) => i);
+        const cpuData = hist.cpu || [];
+        const ramData = hist.ram || [];
+        const swapData = hist.swap || [];
+
+        // CPU/RAM chart
+        cpuRamChart.data.labels = labels;
+        cpuRamChart.data.datasets[0].data = cpuData;
+        cpuRamChart.data.datasets[1].data = ramData;
+        cpuRamChart.data.datasets[2].data = swapData;
+        cpuRamChart.update();
+
+        // Network chart (convert to KB/s as numbers, not strings)
+        networkChart.data.labels = labels;
+        networkChart.data.datasets[0].data = (hist.net_rx || []).map(v => +(v / 1024).toFixed(2));
+        networkChart.data.datasets[1].data = (hist.net_tx || []).map(v => +(v / 1024).toFixed(2));
+        networkChart.update();
+
+        // Load chart
+        loadChart.data.labels = labels;
+        loadChart.data.datasets[0].data = hist.load_1 || [];
+        loadChart.data.datasets[1].data = hist.load_5 || [];
+        loadChart.data.datasets[2].data = hist.load_15 || [];
+        loadChart.update();
+    }
+
+    // Processes table
+    const procs = data.processes || [];
+    const tbody = $('#processesBody');
+    if (procs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">No processes data</td></tr>';
+    } else {
+        tbody.innerHTML = procs.map(p => {
+            const cpuVal = parseFloat(p.cpu);
+            let cpuClass = '';
+            if (cpuVal >= 50) cpuClass = 'cpu-hot';
+            else if (cpuVal >= 20) cpuClass = 'cpu-warm';
+            return `<tr>
+                <td>${escapeHtml(p.user)}</td>
+                <td>${escapeHtml(p.pid)}</td>
+                <td class="${cpuClass}">${p.cpu}%</td>
+                <td>${p.mem}%</td>
+                <td title="${escapeHtml(p.command)}">${escapeHtml(p.command)}</td>
+            </tr>`;
+        }).join('');
+    }
+}
+
+function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+}
+
+// --- Init ---
+connect();
+</script>
+
+</body>
+</html>
